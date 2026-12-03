@@ -1,0 +1,71 @@
+@startuml architecture
+' CIS 285 Final Project - existing Spliit architecture (before my feature)
+' Component diagram reverse-engineered from src/ and prisma/.
+title Spliit - existing architecture (component view)
+
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam defaultFontSize 12
+left to right direction
+
+actor "User" as user
+
+node "Browser" {
+  component "React client components\n('use client')\n----\nsrc/app/groups/[groupId]/**/*.tsx\n(expense-form.tsx, expense-list.tsx,\nlayout.client.tsx, ...)\nsrc/components/ (shadcn/ui in components/ui)" as client
+  component "tRPC React client\n+ TanStack Query cache\n----\nsrc/trpc/client.tsx\nsrc/trpc/query-client.ts" as trpcClient
+  component "react-hook-form + zodResolver\n(client-side validation)" as rhf
+}
+
+node "Next.js server (npm run dev, port 3000)" {
+  package "App Router (src/app/)" {
+    component "Server pages & layouts\n----\npage.tsx / layout.tsx\n(e.g. groups/[groupId]/expenses/create/page.tsx)" as pages
+    component "Route handlers\n----\napi/trpc/[trpc]/route.ts\nexpenses/export/{csv,json}/route.ts\napi/health, api/cron, api/s3-upload" as routes
+    component "Server actions\n----\ncomponents/expense-form-actions.tsx\ncreate-from-receipt-button-actions.ts" as actions
+    component "i18n (next-intl)\n----\nsrc/i18n/request.ts\nmessages/*.json" as i18n
+  }
+
+  package "tRPC API layer (src/trpc/)" {
+    component "init.ts\n(baseProcedure, superjson)" as trpcInit
+    component "routers/_app.ts\n(appRouter)" as appRouter
+    component "routers/groups/*\n(get, getDetails, list, create, update,\ndelete, restore)\n+ expenses/*, balances/*, stats/*, activities/*" as groupsRouter
+    component "routers/categories/*\n(list)" as catRouter
+  }
+
+  package "Shared logic (src/lib/)" {
+    component "api.ts\n(data access: createExpense,\nupdateExpense, getGroup, logActivity, ...)" as api
+    component "schemas.ts\n(zod: expenseFormSchema,\ngroupFormSchema)" as schemas
+    component "balances.ts, totals.ts,\nshares.ts, recurrence.ts,\nmonthly-spending.ts, ..." as logic
+    component "featureFlags.ts, env.ts" as flags
+    component "prisma.ts\n(PrismaClient + PrismaPg adapter)" as prismaClient
+  }
+}
+
+component "Prisma generated client\n----\nsrc/generated/prisma\n(from prisma/schema.prisma)" as generated
+database "PostgreSQL 17\n(db service, localhost:5432)\nschema managed by\nprisma/migrations/" as db
+cloud "Optional external services\n(S3, OpenAI)" as ext
+
+user --> client : interacts
+client --> rhf : forms
+rhf --> schemas : validates with
+client --> trpcClient : useQuery / useMutation
+trpcClient --> routes : HTTP POST/GET /api/trpc\n(batched, superjson)
+pages --> client : renders
+pages --> flags
+pages --> i18n
+client --> actions : server action call
+routes --> appRouter : fetchRequestHandler
+appRouter --> groupsRouter
+appRouter --> catRouter
+groupsRouter ..> trpcInit : built with
+groupsRouter --> schemas : zod input validation
+groupsRouter --> api
+groupsRouter --> logic
+catRouter --> api
+actions --> api
+actions --> ext
+routes --> prismaClient : CSV/JSON export
+api --> logic
+api --> prismaClient
+prismaClient --> generated
+generated --> db : SQL via pg driver adapter
+@enduml
