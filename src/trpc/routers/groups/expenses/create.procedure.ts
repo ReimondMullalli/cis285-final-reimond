@@ -1,6 +1,7 @@
 import { createExpense } from '@/lib/api'
 import { expenseFormSchema } from '@/lib/schemas'
 import { baseProcedure } from '@/trpc/init'
+import { withGroupClosureErrors } from '@/trpc/routers/groups/closure-errors'
 import { z } from 'zod'
 
 export const createGroupExpenseProcedure = baseProcedure
@@ -22,11 +23,8 @@ export const createGroupExpenseProcedure = baseProcedure
     async ({
       input: { groupId, expenseFormValues, participantId, expenseId },
     }) => {
-      const expense = await createExpense(
-        expenseFormValues,
-        groupId,
-        participantId,
-        expenseId,
+      const expense = await withGroupClosureErrors(() =>
+        createExpense(expenseFormValues, groupId, participantId, expenseId),
       )
       return { expenseId: expense.id }
     },
