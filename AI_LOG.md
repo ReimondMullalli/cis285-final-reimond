@@ -64,6 +64,7 @@ The prompts below are the key ones, shortened where they were long.
 - `superjson` and `nanoid` are ESM-only, and Jest can only `require` them on Node ≥ 24.9. The tests stub them (as the existing `api.test.ts` already does for `nanoid`), so they pass on any Node version.
 - The first test input for `groups.expenses.create` was rejected by zod (`BAD_REQUEST`) before reaching the closed check. It rewrote the input to a valid form, so the test really checks the `FORBIDDEN` path.
 - `next dev` generated `AGENTS.md` / `CLAUDE.md` files, which were deleted and not committed.
+- **Caught by GitHub CI after the first merge:** `close.procedure.test.ts` imported the whole `groups` router, which loads `src/lib/env.ts`, and that file requires the database env vars. It passed locally and in the Codespace (both have a `.env`), but failed on the CI runner, which has none (`ZodError: POSTGRES_PRISMA_URL … received undefined`). Fix (PR #2): the test builds a small router from only `close`, `reopen` and `expenses`. Re-checked with `.env` removed and the variables unset: 538/538 pass.
 
 ## 4. Testing (Step 4)
 
