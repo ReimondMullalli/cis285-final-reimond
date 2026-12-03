@@ -98,6 +98,8 @@ A **Group** is the root aggregate. It owns its **Participants**, **Expenses** an
 The closed check lives in `src/lib/api.ts`, not only in the UI, so it protects every caller of these functions. The rule itself (`isGroupClosed` / `assertGroupOpen`) is a pure function in `src/lib/group-closure.ts`, so it is easy to unit-test.
 
 ### UI
+Screenshots of the implemented UI: [closed banner](screenshots/closed-banner.png), [close confirmation](screenshots/close-confirm.png), [rejected save](screenshots/rejected-toast.png).
+
 - **Group header** (`group-header.tsx`): a new `CloseGroupButton` next to Share. It shows a lock icon and "Close group" when open, which opens a confirmation dialog, and an unlocked icon and "Reopen group" when closed. After success it invalidates `groups.*`, and it shows an error toast if the server rejects the change.
 - **Banner** (`closed-group-notice.tsx`, rendered in `layout.client.tsx` under the header like the existing delete notice): an amber alert with a lock icon, titled **"Closed"**: *"This group was closed on Dec 3, 2026. Expenses can't be added, edited or deleted until it is reopened."*
 - **Expenses tab:** the "+" button is disabled with the tooltip "This group is closed".
@@ -134,3 +136,35 @@ Before any code was written, the draft plan went through a separate review promp
 3. Close and reopen should be a single conditional `updateMany`, as the existing `scheduleGroupDeletion` already does, so that a double click cannot log two activities (FR-05).
 4. The rare race between a save that already passed the check and a concurrent close is now listed under *Out of scope* instead of being left unstated.
 5. Scheduling a closed group for deletion is still allowed: that is a group-settings action, which is out of scope, and it is reversible.
+
+---
+
+## 5. Test results
+
+Commands run on the feature branch:
+
+| Check | Result |
+|---|---|
+| `npm test` (whole suite, run once per Jest timezone project) | **PASS**: 46 suites, 538 tests (510 existing + 28 new: 14 tests × 2 timezones) |
+| `npm run check-types` | **PASS**: no errors |
+| `npx prettier -c src e2e perf playwright.config.ts` | **PASS** |
+| `npm run seed:demo`, run twice | **PASS**: the second run reports "already exists – left unchanged", and still 4 expenses / 11 `ExpensePaidFor` rows |
+
+| Req. | How it was tested | Test(s) | Result |
+|---|---|---|---|
+| FR-01 Close | Unit | `group-closure.test.ts` › "closes an open group with one conditional update and logs CLOSE_GROUP" | PASS |
+| | Manual (running app + PostgreSQL) | Clicked "Close group" → confirmation dialog → banner appears, button becomes "Reopen group", Activity shows "Group closed by …" | PASS |
+| FR-02 Server rejects expense changes | Unit | `group-closure.test.ts` › "createExpense is rejected and writes nothing, not even the activity log"; "updateExpense and deleteExpense are rejected and write nothing" | PASS |
+| | Unit (tRPC caller) | `close.procedure.test.ts` › "answers FORBIDDEN with a readable message for create, update and delete" | PASS |
+| | Manual (HTTP) | `POST /api/trpc/groups.expenses.create` and `.delete` on the closed `final-demo` → `403 FORBIDDEN` "This group is closed…". Expense count unchanged. Saving from an edit form → "The group is closed" toast | PASS |
+| FR-03 Banner | Manual | Every `/groups/final-demo/*` tab shows the amber "Closed" banner with the date, and "+" is disabled with the tooltip "This group is closed" (desktop and 390 px mobile) | PASS |
+| FR-04 Reopen | Unit | `group-closure.test.ts` › "reopens a closed group and logs REOPEN_GROUP" | PASS |
+| | Manual | "Reopen group" → banner disappears. Creating an expense over HTTP then succeeds | PASS |
+| FR-05 Validation & conflicts | Unit (tRPC caller) | `close.procedure.test.ts` › "rejects invalid input with BAD_REQUEST…" (empty, blank, 65-character and non-string `groupId`), "maps closure errors to CONFLICT and NOT_FOUND" | PASS |
+| | Unit | `group-closure.test.ts` › "rejects closing an already closed group, without logging anything"; "rejects reopening an open group, and closing an unknown group" | PASS |
+| | Manual (HTTP) | `groups.close {groupId:""}` → 400, unknown group → 404, close twice → 409 | PASS |
+| NFR-01 No regressions | Unit | Whole existing suite still passes. "createExpense still works once the group is open"; "leaves other errors unchanged" | PASS |
+
+Mutation check: with the `assertGroupOpen` call temporarily removed from `createExpense`, 2 of the new tests fail as expected, and they pass again once it is restored.
+
+**Files to commit:** `prisma/schema.prisma`, `prisma/migrations/20261203120000_add_group_closing/migration.sql`, `src/lib/group-closure.ts`, `src/lib/group-closure.test.ts`, `src/lib/api.ts`, `src/trpc/routers/groups/{index,close.procedure,reopen.procedure,closure-errors,close.procedure.test}.ts`, `src/trpc/routers/groups/expenses/{create,update,delete}.procedure.ts`, `src/app/groups/[groupId]/{layout.client,group-header,close-group-button,closed-group-notice}.tsx`, `src/app/groups/[groupId]/expenses/{page.client,create-expense-form,edit-expense-form}.tsx`, `src/app/groups/[groupId]/expenses/use-expense-error-toast.ts`, `src/app/groups/[groupId]/activity/activity-item.tsx`, `messages/en-US.json`, `package.json`, `src/scripts/seedDemo.ts`, plus the docs and diagrams.
