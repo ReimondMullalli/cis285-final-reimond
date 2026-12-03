@@ -5,7 +5,10 @@
  */
 import { GroupClosureError } from '@/lib/group-closure'
 import { TRPCError } from '@trpc/server'
-import { groupsRouter } from '.'
+import { createTRPCRouter } from '../../init'
+import { closeGroupProcedure } from './close.procedure'
+import { groupExpensesRouter } from './expenses'
+import { reopenGroupProcedure } from './reopen.procedure'
 
 // Relative path: jest.mock is not rewritten through the `@/` alias.
 jest.mock('../../../lib/api', () => ({
@@ -31,7 +34,15 @@ jest.mock('superjson', () => ({
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const api = jest.mocked(require('../../../lib/api'))
 
-const caller = groupsRouter.createCaller({})
+// Only the procedures under test, not the whole `groups` router: the latter
+// also loads src/lib/env.ts (via featureFlags), which requires the database
+// env vars, and those don't exist in CI.
+const router = createTRPCRouter({
+  close: closeGroupProcedure,
+  reopen: reopenGroupProcedure,
+  expenses: groupExpensesRouter,
+})
+const caller = router.createCaller({})
 
 async function errorCodeOf(promise: Promise<unknown>) {
   try {
