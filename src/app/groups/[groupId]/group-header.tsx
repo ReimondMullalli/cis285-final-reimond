@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseGroupButton } from '@/app/groups/[groupId]/close-group-button'
 import { GroupTabs } from '@/app/groups/[groupId]/group-tabs'
 import { ShareButton } from '@/app/groups/[groupId]/share-button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -23,7 +24,12 @@ export const GroupHeader = () => {
 
       <div className="flex gap-2 justify-between">
         <GroupTabs groupId={groupId} />
-        {group && <ShareButton group={group} />}
+        {group && (
+          <div className="flex gap-2">
+            <CloseGroupButton />
+            <ShareButton group={group} />
+          </div>
+        )}
       </div>
     </div>
   )

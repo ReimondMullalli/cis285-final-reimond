@@ -1,0 +1,134 @@
+@startuml data-model
+' CIS 285 Final Project - existing Spliit data model (before my feature)
+' Class diagram generated from prisma/schema.prisma.
+title Spliit - existing data model (prisma/schema.prisma)
+
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam defaultFontSize 12
+hide methods
+
+class Group {
+  + id : String <<PK>>
+  name : String
+  information : String? <<Text>>
+  currency : String = "$"
+  currencyCode : String?
+  createdAt : DateTime = now()
+  deleteAt : DateTime?
+}
+
+class Participant {
+  + id : String <<PK>>
+  name : String
+  groupId : String <<FK>>
+}
+
+class Category {
+  + id : Int <<PK, autoincrement>>
+  grouping : String
+  name : String
+}
+
+class Expense {
+  + id : String <<PK>>
+  groupId : String <<FK>>
+  expenseDate : DateTime <<Date>> = CURRENT_DATE
+  title : String
+  categoryId : Int <<FK>> = 0
+  amount : Int (minor units, e.g. cents)
+  originalAmount : Int?
+  originalCurrency : String?
+  conversionRate : Decimal?
+  paidById : String <<FK>>
+  isReimbursement : Boolean = false
+  splitMode : SplitMode = EVENLY
+  createdAt : DateTime = now()
+  notes : String?
+  recurrenceRule : RecurrenceRule? = NONE
+  recurringExpenseLinkId : String?
+}
+
+class ExpensePaidFor {
+  + expenseId : String <<PK, FK>>
+  + participantId : String <<PK, FK>>
+  shares : Int = 1
+}
+
+class ExpenseDocument {
+  + id : String <<PK>>
+  url : String
+  width : Int
+  height : Int
+  expenseId : String? <<FK>>
+}
+
+class RecurringExpenseLink {
+  + id : String <<PK>>
+  groupId : String
+  currentFrameExpenseId : String <<FK, unique>>
+  nextExpenseCreatedAt : DateTime?
+  nextExpenseDate : DateTime
+  anchorDay : Int?
+}
+
+class Activity {
+  + id : String <<PK>>
+  groupId : String <<FK>>
+  time : DateTime = now()
+  activityType : ActivityType
+  participantId : String?
+  expenseId : String?
+  data : String?
+}
+
+enum SplitMode {
+  EVENLY
+  BY_SHARES
+  BY_PERCENTAGE
+  BY_AMOUNT
+}
+
+enum RecurrenceRule {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum ActivityType {
+  UPDATE_GROUP
+  CREATE_EXPENSE
+  UPDATE_EXPENSE
+  DELETE_EXPENSE
+  SCHEDULE_GROUP_DELETION
+  RESTORE_GROUP
+}
+
+' --- relationships (onDelete: Cascade unless noted) ---
+Group "1" *-- "0..*" Participant : participants >
+Group "1" *-- "0..*" Expense : expenses >
+Group "1" *-- "0..*" Activity : activities >
+Category "0..1" -- "0..*" Expense : categorizes >
+Participant "1" -- "0..*" Expense : paidBy <
+Expense "1" *-- "0..*" ExpensePaidFor : paidFor >
+Participant "1" -- "0..*" ExpensePaidFor : paidFor <
+Expense "0..1" o-- "0..*" ExpenseDocument : documents >\n(no cascade)
+Expense "1" *-- "0..1" RecurringExpenseLink : recurringExpenseLink >\n(currentFrameExpense)
+
+Expense ..> SplitMode
+Expense ..> RecurrenceRule
+Activity ..> ActivityType
+
+note right of RecurringExpenseLink
+  groupId is a plain column
+  (indexed, no foreign key).
+end note
+
+note bottom of Activity
+  participantId and expenseId are plain
+  columns (no foreign keys), so the log
+  survives deleted expenses.
+end note
+@enduml

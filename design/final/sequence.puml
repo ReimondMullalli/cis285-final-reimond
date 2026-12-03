@@ -1,0 +1,57 @@
+@startuml sequence
+' CIS 285 Final Project - F1 Close group
+' Sequence: close a group, then a rejected attempt to add an expense.
+title F1 Close group - close, then try to add an expense
+
+skinparam shadowing false
+skinparam defaultFontSize 12
+autonumber
+
+actor User
+participant "CloseGroupButton\n(close-group-button.tsx)" as UI
+participant "ExpenseForm\n(create-expense-form.tsx)" as Form
+participant "tRPC client\n(src/trpc/client.tsx)" as Client
+participant "groups.close\n(close.procedure.ts)" as CloseProc
+participant "groups.expenses.create\n(expenses/create.procedure.ts)" as CreateProc
+participant "src/lib/api.ts" as Api
+participant "src/lib/group-closure.ts" as Closure
+database "Prisma -> PostgreSQL" as DB
+
+== Close the group ==
+User -> UI : click "Close group", confirm dialog
+UI -> Client : groups.close.mutate({ groupId, participantId })
+Client -> CloseProc : POST /api/trpc/groups.close
+CloseProc -> CloseProc : zod: groupId string 1..64,\nparticipantId optional
+alt invalid input
+  CloseProc --> Client : TRPCError BAD_REQUEST
+end
+CloseProc -> Api : closeGroup(groupId, participantId)
+Api -> DB : group.updateMany(\n where { id, closedAt: null },\n data { closedAt: now() })
+DB --> Api : { count }
+alt count = 0
+  Api -> DB : group.findUnique({ id })
+  Api --> CloseProc : GroupClosureError\n(GROUP_NOT_FOUND | ALREADY_CLOSED)
+  CloseProc --> Client : TRPCError NOT_FOUND | CONFLICT
+  Client --> UI : error toast
+else count = 1
+  Api -> DB : activity.create(CLOSE_GROUP)
+  Api --> CloseProc : ok
+  CloseProc --> Client : { }
+  Client -> Client : utils.groups.invalidate()
+  Client --> UI : group.closedAt set ->\n"Closed" banner, button becomes "Reopen group"
+end
+
+== Try to add an expense while closed ==
+User -> Form : open /expenses/create (direct URL), submit
+Form -> Client : groups.expenses.create.mutate(...)
+Client -> CreateProc : POST /api/trpc/groups.expenses.create
+CreateProc -> CreateProc : zod: expenseFormSchema
+CreateProc -> Api : createExpense(values, groupId)
+Api -> DB : group.findUnique({ id, include participants })
+DB --> Api : group (closedAt != null)
+Api -> Closure : assertGroupOpen(group)
+Closure --> Api : throw GroupClosureError(GROUP_CLOSED)
+Api --> CreateProc : GroupClosureError
+CreateProc --> Client : TRPCError FORBIDDEN\n"This group is closed..."
+Client --> Form : "The group is closed" toast;\nnothing written to the database
+@enduml

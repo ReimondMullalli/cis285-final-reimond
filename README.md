@@ -1,3 +1,32 @@
+# CIS 285 Final Project
+
+**Student:** Reimond Mullalli (`reimond`) · **Feature:** F1 – Close group
+
+A group can now be **closed** when a trip or shared period is over. While it is closed, the **server rejects every new, edited or deleted expense** (tRPC `FORBIDDEN`), and every page of the group shows a **"Closed"** banner. **Reopen group** unlocks it again. Closing and reopening are recorded in the group's Activity tab.
+
+![Closed group](docs/final/screenshots/closed-banner.png)
+
+### How to try it
+1. Create a Codespace on `main` and wait for setup to finish (the app starts by itself). Open port **3000** from the **Ports** tab.
+2. Go to **`/groups/final-demo`**. The demo group "CIS 285 Demo – Weekend Trip" (Alice, Bob, Chris, 4 expenses) starts **closed**: you see the amber **Closed** banner, a **Reopen group** button next to Share, and a disabled **+** button.
+3. **Server-side rejection:** open any expense and click **Save** or **Delete**. The server refuses, and a "The group is closed" toast appears. Nothing changes in the database.
+4. Click **Reopen group**. The banner disappears, and you can add or edit expenses again.
+5. Click **Close group** and confirm in the dialog. The group is locked again. The **Activity** tab shows "Group closed by …" / "Group reopened by …".
+6. Tests: `npm test` and `npm run check-types`. The new tests are in `src/lib/group-closure.test.ts` and `src/trpc/routers/groups/close.procedure.test.ts`.
+
+The demo data comes from `npm run seed:demo` (`src/scripts/seedDemo.ts`, idempotent).
+
+### Links
+- Feature plan, requirements, design and test results: [`docs/final/feature-plan.md`](docs/final/feature-plan.md)
+- Diagrams: [`architecture.puml`](design/final/architecture.puml), [`data-model.puml`](design/final/data-model.puml), [`sequence.puml`](design/final/sequence.puml)
+- AI usage log: [`AI_LOG.md`](AI_LOG.md)
+- Pull request: [#1 – F1 Close group](https://github.com/ReimondMullalli/cis285-final-reimond/pull/1)
+
+### Credit
+This project is built on **[Spliit](https://github.com/spliit-app/spliit)** by Sebastien Castiel and contributors, used under the MIT License (see [`LICENSE`](LICENSE)). The starter template was provided by the CIS 285 instructor. Only the Close-group feature, its tests and the documents listed above are my work.
+
+---
+
 # CIS 285 Final Project Starter (Spliit)
 
 This repository is the **starter template** for the CIS 285 Software Engineering Tools final project at the University of Michigan–Dearborn. It contains [Spliit](https://github.com/spliit-app/spliit) (MIT License, by Sebastien Castiel and contributors), copied from upstream commit [`f293974`](https://github.com/spliit-app/spliit/commit/f293974bb3f0da063c1ced76a4abeb48eddee1e3) (Nov 12, 2026), plus a dev container set up for GitHub Codespaces.

@@ -4,6 +4,7 @@ import {
   RecurrenceRule,
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
+import { assertGroupOpen, GroupClosureError } from '@/lib/group-closure'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
@@ -44,6 +45,8 @@ export async function createExpense(
 ): Promise<Expense> {
   const group = await getGroup(groupId)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
+  // Before anything is written, the activity log included (F1 Close group).
+  assertGroupOpen(group)
 
   for (const participant of [
     expenseFormValues.paidBy,
@@ -117,6 +120,10 @@ export async function deleteExpense(
   expenseId: string,
   participantId?: string,
 ) {
+  const group = await getGroup(groupId)
+  if (!group) throw new Error(`Invalid group ID: ${groupId}`)
+  assertGroupOpen(group)
+
   const existingExpense = await getExpense(groupId, expenseId)
   await logActivity(groupId, ActivityType.DELETE_EXPENSE, {
     participantId,
@@ -174,6 +181,38 @@ export async function restoreGroup(groupId: string, participantId?: string) {
   await logActivity(groupId, ActivityType.RESTORE_GROUP, { participantId })
 }
 
+/**
+ * Closes a group (F1): from now on its expenses can't be created, edited or
+ * deleted. A single conditional update, so that two concurrent requests cannot
+ * both succeed (and log the activity twice).
+ */
+export async function closeGroup(groupId: string, participantId?: string) {
+  const { count } = await prisma.group.updateMany({
+    where: { id: groupId, closedAt: null },
+    data: { closedAt: new Date() },
+  })
+  if (count === 0) {
+    const group = await prisma.group.findUnique({ where: { id: groupId } })
+    throw new GroupClosureError(group ? 'ALREADY_CLOSED' : 'GROUP_NOT_FOUND')
+  }
+
+  await logActivity(groupId, ActivityType.CLOSE_GROUP, { participantId })
+}
+
+/** Reopens a closed group (F1), so that its expenses can be changed again. */
+export async function reopenGroup(groupId: string, participantId?: string) {
+  const { count } = await prisma.group.updateMany({
+    where: { id: groupId, closedAt: { not: null } },
+    data: { closedAt: null },
+  })
+  if (count === 0) {
+    const group = await prisma.group.findUnique({ where: { id: groupId } })
+    throw new GroupClosureError(group ? 'NOT_CLOSED' : 'GROUP_NOT_FOUND')
+  }
+
+  await logActivity(groupId, ActivityType.REOPEN_GROUP, { participantId })
+}
+
 export async function getGroupExpensesParticipants(groupId: string) {
   const [payers, paidFor] = await Promise.all([
     prisma.expense.findMany({
@@ -216,6 +255,7 @@ export async function updateExpense(
 ) {
   const group = await getGroup(groupId)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
+  assertGroupOpen(group)
 
   const existingExpense = await getExpense(groupId, expenseId)
   if (!existingExpense) throw new Error(`Invalid expense ID: ${expenseId}`)
@@ -564,6 +604,8 @@ async function createRecurringExpenses() {
         nextExpenseDate: {
           lte: utcDateFromLocal,
         },
+        // No new expenses in a closed group (F1). They catch up on reopening.
+        currentFrameExpense: { group: { closedAt: null } },
       },
       include: {
         currentFrameExpense: {

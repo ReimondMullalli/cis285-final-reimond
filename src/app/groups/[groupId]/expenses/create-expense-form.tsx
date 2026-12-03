@@ -6,6 +6,7 @@ import { trpc } from '@/trpc/client'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { ExpenseForm } from './expense-form'
+import { useExpenseErrorToast } from './use-expense-error-toast'
 
 export function CreateExpenseForm({
   groupId,
@@ -30,6 +31,7 @@ export function CreateExpenseForm({
   const [expenseId, setExpenseId] = useState(() => randomId())
 
   const utils = trpc.useUtils()
+  const showErrorToast = useExpenseErrorToast()
   const router = useRouter()
 
   if (!group || !categories) return null
@@ -52,7 +54,10 @@ export function CreateExpenseForm({
           // been lost; retrying with the same id would then collide with it
           // rather than create anything.
           setExpenseId(randomId())
-          throw error
+          // E.g. the group was closed (F1): tell the user instead of failing
+          // silently, and keep the form as it is.
+          showErrorToast(error)
+          return
         }
         utils.groups.expenses.invalidate()
         utils.groups.stats.invalidate()

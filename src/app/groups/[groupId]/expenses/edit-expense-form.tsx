@@ -4,6 +4,7 @@ import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { trpc } from '@/trpc/client'
 import { useRouter } from 'next/navigation'
 import { ExpenseForm } from './expense-form'
+import { useExpenseErrorToast } from './use-expense-error-toast'
 
 export function EditExpenseForm({
   groupId,
@@ -32,6 +33,7 @@ export function EditExpenseForm({
     trpc.groups.expenses.delete.useMutation()
 
   const utils = trpc.useUtils()
+  const showErrorToast = useExpenseErrorToast()
   const router = useRouter()
 
   if (!group || !categories || !expense) return null
@@ -42,22 +44,33 @@ export function EditExpenseForm({
       expense={expense}
       categories={categories}
       onSubmit={async (expenseFormValues, participantId) => {
-        await updateExpenseMutateAsync({
-          expenseId,
-          groupId,
-          expenseFormValues,
-          participantId,
-        })
+        try {
+          await updateExpenseMutateAsync({
+            expenseId,
+            groupId,
+            expenseFormValues,
+            participantId,
+          })
+        } catch (error) {
+          // E.g. the group was closed (F1).
+          showErrorToast(error)
+          return
+        }
         utils.groups.expenses.invalidate()
         utils.groups.stats.invalidate()
         router.push(`/groups/${group.id}`)
       }}
       onDelete={async (participantId) => {
-        await deleteExpenseMutateAsync({
-          expenseId,
-          groupId,
-          participantId,
-        })
+        try {
+          await deleteExpenseMutateAsync({
+            expenseId,
+            groupId,
+            participantId,
+          })
+        } catch (error) {
+          showErrorToast(error)
+          return
+        }
         utils.groups.expenses.invalidate()
         utils.groups.stats.invalidate()
         router.push(`/groups/${group.id}`)

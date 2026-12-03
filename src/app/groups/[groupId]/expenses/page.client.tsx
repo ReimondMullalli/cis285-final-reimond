@@ -13,6 +13,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { TrackPage } from '@/lib/analytics/track-page'
+import { isGroupClosed } from '@/lib/group-closure'
 import { Plus } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
@@ -24,7 +25,10 @@ export default function GroupExpensesPageClient({
   enableReceiptExtract: boolean
 }) {
   const t = useTranslations('Expenses')
-  const { groupId } = useCurrentGroup()
+  const tClosed = useTranslations('ClosedGroup')
+  const { groupId, group } = useCurrentGroup()
+  // F1: no new expenses in a closed group (the server enforces it too).
+  const closed = isGroupClosed(group)
 
   return (
     <>
@@ -37,15 +41,26 @@ export default function GroupExpensesPageClient({
           </CardHeader>
           <CardHeader className="p-4 sm:p-6 flex flex-row space-y-0 gap-2">
             <ExportButton groupId={groupId} />
-            {enableReceiptExtract && <CreateFromReceiptButton />}
-            <Button asChild size="icon">
-              <Link
-                href={`/groups/${groupId}/expenses/create`}
-                title={t('create')}
+            {enableReceiptExtract && !closed && <CreateFromReceiptButton />}
+            {closed ? (
+              <Button
+                size="icon"
+                disabled
+                title={tClosed('createDisabled')}
+                data-testid="create-expense-disabled"
               >
                 <Plus className="w-4 h-4" />
-              </Link>
-            </Button>
+              </Button>
+            ) : (
+              <Button asChild size="icon">
+                <Link
+                  href={`/groups/${groupId}/expenses/create`}
+                  title={t('create')}
+                >
+                  <Plus className="w-4 h-4" />
+                </Link>
+              </Button>
+            )}
           </CardHeader>
         </div>
 
